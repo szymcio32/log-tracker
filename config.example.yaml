@@ -1,0 +1,5 @@
+log_files:
+  - name: "Scheduler"
+    path: "/var/log/myapp/scheduler.log"
+  - name: "Publisher"
+    path: "/var/log/myapp/publisher.log"

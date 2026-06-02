@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log Tracker</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: #1a1a2e;
+  color: #e0e0e0;
+  min-height: 100vh;
+  padding: 20px;
+}
+h1 { color: #00d4ff; margin-bottom: 20px; font-size: 1.5rem; }
+.controls {
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
+  margin-bottom: 20px; padding: 16px;
+  background: #16213e; border-radius: 8px; border: 1px solid #0f3460;
+}
+.control-group { display: flex; flex-direction: column; gap: 4px; }
+.control-group label { font-size: 0.75rem; color: #8892b0; text-transform: uppercase; letter-spacing: 0.5px; }
+select, input, button {
+  background: #0f3460; color: #e0e0e0; border: 1px solid #1a4080;
+  border-radius: 4px; padding: 8px 12px; font-size: 0.875rem;
+}
+select:focus, input:focus { outline: none; border-color: #00d4ff; }
+button {
+  background: #00d4ff; color: #1a1a2e; font-weight: 600; cursor: pointer;
+  border: none; padding: 8px 20px; transition: background 0.2s;
+}
+button:hover { background: #00b8d4; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.log-container {
+  background: #0d1b2a; border-radius: 8px; border: 1px solid #0f3460;
+  padding: 16px; overflow-x: auto; max-height: calc(100vh - 220px);
+  overflow-y: auto; font-family: 'Cascadia Code', 'Fira Code', monospace; font-size: 0.8rem;
+}
+.log-line { padding: 3px 0; white-space: pre-wrap; word-break: break-all; border-bottom: 1px solid #0f3460; }
+.log-line:last-child { border-bottom: none; }
+.log-line .ts { color: #8892b0; }
+.log-line .src { color: #bd93f9; }
+.log-line .msg { color: #e0e0e0; }
+.level-INFO { color: #50fa7b; }
+.level-WARNING { color: #f1fa8c; }
+.level-ERROR { color: #ff5555; }
+.level-CRITICAL { color: #ff79c6; }
+.level-DEBUG { color: #8be9fd; }
+.status { padding: 10px; color: #8892b0; font-style: italic; }
+.count-badge { background: #0f3460; padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; color: #00d4ff; }
+</style>
+</head>
+<body>
+<h1>Log Tracker</h1>
+<div class="controls">
+  <div class="control-group">
+    <label>Log File</label>
+    <select id="fileSelect"><option value="">-- Select file --</option></select>
+  </div>
+  <div class="control-group">
+    <label>Level</label>
+    <select id="levelSelect">
+      <option value="">All</option>
+      <option value="DEBUG">DEBUG</option>
+      <option value="INFO">INFO</option>
+      <option value="WARNING">WARNING</option>
+      <option value="ERROR">ERROR</option>
+      <option value="CRITICAL">CRITICAL</option>
+    </select>
+  </div>
+  <div class="control-group">
+    <label>Search</label>
+    <input type="text" id="searchInput" placeholder="Text filter...">
+  </div>
+  <div class="control-group">
+    <label>From</label>
+    <input type="datetime-local" id="fromDt">
+  </div>
+  <div class="control-group">
+    <label>To</label>
+    <input type="datetime-local" id="toDt">
+  </div>
+  <div class="control-group">
+    <label>Last N lines</label>
+    <input type="number" id="tailInput" value="100" min="0" style="width:80px">
+  </div>
+  <div class="control-group">
+    <label>&nbsp;</label>
+    <button id="loadBtn" disabled>Load Logs</button>
+  </div>
+  <div class="control-group">
+    <label>&nbsp;</label>
+    <button id="betsBtn" disabled style="background:#bd93f9;">Placing Bet</button>
+  </div>
+</div>
+<div style="margin-bottom: 8px;">
+  <span id="countBadge" class="count-badge" style="display:none;"></span>
+</div>
+<div class="log-container" id="logContainer">
+  <div class="status">Select a log file and click "Load Logs"</div>
+</div>
+
+<script>
+const fileSelect = document.getElementById('fileSelect');
+const levelSelect = document.getElementById('levelSelect');
+const searchInput = document.getElementById('searchInput');
+const fromDt = document.getElementById('fromDt');
+const toDt = document.getElementById('toDt');
+const tailInput = document.getElementById('tailInput');
+const loadBtn = document.getElementById('loadBtn');
+const logContainer = document.getElementById('logContainer');
+const countBadge = document.getElementById('countBadge');
+
+async function loadFiles() {
+  const res = await fetch('/api/files');
+  const files = await res.json();
+  files.forEach(f => {
+    const opt = document.createElement('option');
+    opt.value = f.id;
+    opt.textContent = f.name;
+    fileSelect.appendChild(opt);
+  });
+}
+
+fileSelect.addEventListener('change', () => {
+  loadBtn.disabled = fileSelect.value === '';
+  betsBtn.disabled = fileSelect.value === '';
+});
+
+loadBtn.addEventListener('click', loadLogs);
+
+const betsBtn = document.getElementById('betsBtn');
+betsBtn.addEventListener('click', () => {
+  const fileId = fileSelect.value;
+  if (!fileId) return;
+
+  const params = new URLSearchParams();
+  params.set('tail', '0');
+  params.set('search', 'Placing bet');
+
+  logContainer.innerHTML = '<div class="status">Loading...</div>';
+  betsBtn.disabled = true;
+
+  fetch(`/api/logs/${fileId}?${params}`)
+    .then(res => res.json())
+    .then(data => {
+      countBadge.style.display = 'inline';
+      countBadge.textContent = `${data.count} entries`;
+      if (data.entries.length === 0) {
+        logContainer.innerHTML = '<div class="status">No log entries found</div>';
+        return;
+      }
+      logContainer.innerHTML = data.entries.map(e =>
+        `<div class="log-line"><span class="ts">${e.timestamp}</span> <span class="level-${e.level}">${e.level.padEnd(8)}</span> <span class="src">${e.source}:</span> <span class="msg">${escapeHtml(e.message)}</span></div>`
+      ).join('');
+      logContainer.scrollTop = logContainer.scrollHeight;
+    })
+    .catch(err => {
+      logContainer.innerHTML = `<div class="status">Error: ${err.message}</div>`;
+    })
+    .finally(() => {
+      betsBtn.disabled = false;
+    });
+});
+
+async function loadLogs() {
+  const fileId = fileSelect.value;
+  if (!fileId) return;
+
+  const params = new URLSearchParams();
+  params.set('tail', tailInput.value || '100');
+  if (levelSelect.value) params.set('level', levelSelect.value);
+  if (searchInput.value) params.set('search', searchInput.value);
+  if (fromDt.value) params.set('from_dt', fromDt.value + ':00Z');
+  if (toDt.value) params.set('to_dt', toDt.value + ':00Z');
+
+  logContainer.innerHTML = '<div class="status">Loading...</div>';
+  loadBtn.disabled = true;
+
+  try {
+    const res = await fetch(`/api/logs/${fileId}?${params}`);
+    const data = await res.json();
+
+    countBadge.style.display = 'inline';
+    countBadge.textContent = `${data.count} entries`;
+
+    if (data.entries.length === 0) {
+      logContainer.innerHTML = '<div class="status">No log entries found</div>';
+      return;
+    }
+
+    logContainer.innerHTML = data.entries.map(e =>
+      `<div class="log-line"><span class="ts">${e.timestamp}</span> <span class="level-${e.level}">${e.level.padEnd(8)}</span> <span class="src">${e.source}:</span> <span class="msg">${escapeHtml(e.message)}</span></div>`
+    ).join('');
+
+    logContainer.scrollTop = logContainer.scrollHeight;
+  } catch (err) {
+    logContainer.innerHTML = `<div class="status">Error: ${err.message}</div>`;
+  } finally {
+    loadBtn.disabled = false;
+  }
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+loadFiles();
+</script>
+</body>
+</html>

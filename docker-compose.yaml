@@ -1,0 +1,9 @@
+services:
+  log-tracker:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      # Mount your log directories here:
+      # - /var/log/myapp:/var/log/myapp:ro
